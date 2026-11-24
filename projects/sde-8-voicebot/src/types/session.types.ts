@@ -66,7 +66,7 @@ export interface VoiceSession {
 
 // Zod Validation Schemas
 export const createSessionSchema = z.object({
-  userId: z.string().min(1, 'userId is required').max(128, 'userId cannot exceed 128 characters'),
+  userId: z.string().trim().min(1, 'userId is required').max(128, 'userId cannot exceed 128 characters'),
   initialContext: z
     .object({
       activeApplication: z.string().max(256).optional(),

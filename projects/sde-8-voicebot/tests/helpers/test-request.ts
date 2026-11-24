@@ -46,8 +46,8 @@ export class TestRequest {
     return this;
   }
 
-  public send(data: any): this {
-    this.payload = data;
+  public send(data?: any): this {
+    this.payload = data !== undefined ? data : {};
     return this;
   }
 

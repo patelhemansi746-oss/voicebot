@@ -10,6 +10,7 @@
     "launcher": "ts-node src/scripts/launcher.ts",
     "launcher:prod": "node dist/scripts/launcher.js",
     "demo": "ts-node src/scripts/demo.ts",
+    "clean-check": "ts-node src/scripts/clean-check.ts",
     "test": "jest --coverage --forceExit",
     "test:watch": "jest --watch",
     "test:unit": "jest tests/unit",

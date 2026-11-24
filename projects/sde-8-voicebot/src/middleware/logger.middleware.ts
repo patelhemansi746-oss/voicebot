@@ -1,18 +1,27 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
-const SENSITIVE_KEYS = new Set([
+const SENSITIVE_PATTERNS = [
   'password',
   'token',
   'secret',
   'authorization',
   'cookie',
-  'apikey',
-  'api_key',
   'key',
   'creditcard',
-  'auth'
-]);
+  'auth',
+  'audio',
+  'chunkbase64',
+  'transcript',
+  'screen',
+  'snippet',
+  'credential'
+];
+
+export const isSensitiveKey = (key: string): boolean => {
+  const lower = key.toLowerCase();
+  return SENSITIVE_PATTERNS.some((pat) => lower.includes(pat));
+};
 
 /**
  * Recursively scrub sensitive keys from an object
@@ -28,7 +37,7 @@ export const sanitizePayload = (data: unknown): unknown => {
 
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-    if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+    if (isSensitiveKey(key)) {
       sanitized[key] = '[REDACTED]';
     } else if (typeof value === 'object' && value !== null) {
       sanitized[key] = sanitizePayload(value);

@@ -12,7 +12,8 @@ module.exports = {
     'src/**/*.ts',
     '!src/server.ts',
     '!src/scripts/launcher.ts',
-    '!src/scripts/demo.ts'
+    '!src/scripts/demo.ts',
+    '!src/scripts/clean-check.ts'
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],

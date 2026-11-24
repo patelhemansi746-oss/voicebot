@@ -1,0 +1,926 @@
+openapi: 3.0.3
+info:
+  title: Academia AI Voice Co-Pilot API
+  description: >
+    Backend and Session Management service for Academia AI Voice Co-Pilot (Team SDE-8).
+    Provides robust multi-state session lifecycles, real-time Server-Sent Events (SSE) streaming,
+    audio-transcription-reasoning-workflow pipeline integration, local authorization boundaries,
+    and structured audit logging with strict payload privacy hygiene.
+  version: 1.0.0
+  contact:
+    name: Team SDE-8 Voicebot
+    email: sde8-voicebot@academia.local
+
+servers:
+  - url: http://127.0.0.1:3000
+    description: Local Development & Mock Server
+
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Liveness health check
+      description: Returns liveness status, server uptime, and timestamp. Exempt from auth and rate limits.
+      security: []
+      responses:
+        '200':
+          description: Service is alive and healthy
+          headers:
+            X-Correlation-Id:
+              schema:
+                type: string
+                format: uuid
+              example: "a8098c1a-f86e-11da-bd1a-00112444be1e"
+            X-Request-ID:
+              schema:
+                type: string
+                format: uuid
+              example: "a8098c1a-f86e-11da-bd1a-00112444be1e"
+          content:
+            application/json:
+              example:
+                status: "UP"
+                uptime: 142.35
+                timestamp: "2026-11-23T18:00:00.000Z"
+                version: "1.0.0"
+
+  /ready:
+    get:
+      summary: Readiness probe
+      description: Verifies memory usage and service operational state. Returns 200 when ready to accept traffic.
+      security: []
+      responses:
+        '200':
+          description: Service is ready to accept requests
+          content:
+            application/json:
+              example:
+                status: "READY"
+                timestamp: "2026-11-23T18:00:00.000Z"
+                checks:
+                  memory: "UP"
+                  uptime: "UP"
+        '503':
+          description: Service is not ready
+          content:
+            application/json:
+              example:
+                code: "SERVICE_UNAVAILABLE"
+                message_safe_for_user: "Service is temporarily unable to handle requests"
+                retryable: true
+                correlation_id: "e4b6c31a-8219-4b47-92cf-bcf612450193"
+                details_redacted: {}
+
+  /health/ready:
+    get:
+      summary: Alias readiness probe
+      description: Sub-route alias for readiness probe matching standard microservice conventions.
+      security: []
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              example:
+                status: "READY"
+                timestamp: "2026-11-23T18:00:00.000Z"
+                checks:
+                  memory: "UP"
+                  uptime: "UP"
+
+  /api/v1/sessions:
+    post:
+      summary: Create a new co-pilot session
+      description: Initializes a session in CREATED state with a monotonic event stream starting at sequence 1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+            example:
+              userId: "student-dev-42"
+              context:
+                activeWindow: "VS Code - main.ts"
+                userRole: "student"
+                courseId: "CS-101"
+      responses:
+        '201':
+          description: Session created successfully in CREATED state
+          headers:
+            X-Correlation-Id:
+              schema:
+                type: string
+                format: uuid
+              example: "550e8400-e29b-41d4-a716-446655440000"
+            X-Request-ID:
+              schema:
+                type: string
+                format: uuid
+              example: "550e8400-e29b-41d4-a716-446655440000"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "created"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:05:00.000Z"
+                lastActiveAt: "2026-11-23T18:05:00.000Z"
+                context:
+                  activeWindow: "VS Code - main.ts"
+                  userRole: "student"
+                  courseId: "CS-101"
+        '400':
+          description: Malformed request or validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "VALIDATION_ERROR"
+                message_safe_for_user: "Invalid request payload format or parameters"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted:
+                  field: "userId"
+                  issue: "Required"
+        '401':
+          description: Unauthorized request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "UNAUTHORIZED"
+                message_safe_for_user: "Missing or invalid authorization credentials"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+        '403':
+          description: Request rejected by local authorization boundary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "FORBIDDEN"
+                message_safe_for_user: "Requests from outside local network boundary are forbidden"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "RATE_LIMIT_EXCEEDED"
+                message_safe_for_user: "Too many requests. Please slow down and retry."
+                retryable: true
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+    get:
+      summary: List and paginate sessions
+      description: Returns a paginated list of sessions, filterable by status.
+      parameters:
+        - name: page
+          in: query
+          description: Page number (1-based)
+          schema:
+            type: integer
+            default: 1
+          example: 1
+        - name: limit
+          in: query
+          description: Number of sessions per page
+          schema:
+            type: integer
+            default: 20
+          example: 10
+        - name: status
+          in: query
+          description: Filter sessions by status
+          schema:
+            $ref: '#/components/schemas/SessionStatus'
+          example: "active"
+      responses:
+        '200':
+          description: Paginated sessions list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSessions'
+              example:
+                sessions:
+                  - id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                    userId: "student-dev-42"
+                    status: "active"
+                    createdAt: "2026-11-23T18:05:00.000Z"
+                    updatedAt: "2026-11-23T18:06:00.000Z"
+                    lastActiveAt: "2026-11-23T18:06:00.000Z"
+                    context:
+                      activeWindow: "VS Code - main.ts"
+                pagination:
+                  total: 1
+                  page: 1
+                  limit: 10
+                  totalPages: 1
+
+  /api/v1/sessions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Session UUID
+        schema:
+          type: string
+          format: uuid
+        example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+
+    get:
+      summary: Retrieve session by ID
+      description: Returns the session state and metadata.
+      responses:
+        '200':
+          description: Session details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "active"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:06:00.000Z"
+                lastActiveAt: "2026-11-23T18:06:00.000Z"
+                context:
+                  activeWindow: "VS Code"
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "SESSION_NOT_FOUND"
+                message_safe_for_user: "Session d3b07384-d113-4638-b02f-b4df7b4c6e91 was not found"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+    delete:
+      summary: Terminate and delete session
+      description: Removes the session and its event buffers from memory.
+      responses:
+        '204':
+          description: Session deleted successfully
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "SESSION_NOT_FOUND"
+                message_safe_for_user: "Session d3b07384-d113-4638-b02f-b4df7b4c6e91 was not found"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+  /api/v1/sessions/{id}/context:
+    patch:
+      summary: Update session context
+      description: Merges additional context metadata (e.g. active window, IDE file cursor, user preferences).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateContextRequest'
+            example:
+              context:
+                activeWindow: "Terminal"
+                cursorPosition:
+                  line: 128
+                  col: 4
+      responses:
+        '200':
+          description: Context updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "active"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:07:00.000Z"
+                lastActiveAt: "2026-11-23T18:07:00.000Z"
+                context:
+                  activeWindow: "Terminal"
+                  cursorPosition:
+                    line: 128
+                    col: 4
+        '409':
+          description: Cannot update context on terminal session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "ILLEGAL_TRANSITION"
+                message_safe_for_user: "Cannot update context on terminal session in status 'completed'"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+  /api/v1/sessions/{id}/start:
+    post:
+      summary: Transition session to ACTIVE
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      responses:
+        '200':
+          description: Session transitioned to active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "active"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:06:00.000Z"
+                lastActiveAt: "2026-11-23T18:06:00.000Z"
+                context: {}
+        '409':
+          description: Illegal state transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "ILLEGAL_TRANSITION"
+                message_safe_for_user: "Illegal state transition from 'completed' to 'active'"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+  /api/v1/sessions/{id}/pause:
+    post:
+      summary: Transition session to PAUSED
+      description: Idempotent if session is already paused. Valid from active state.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      responses:
+        '200':
+          description: Session paused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "paused"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:08:00.000Z"
+                lastActiveAt: "2026-11-23T18:08:00.000Z"
+                context: {}
+        '409':
+          description: Illegal state transition (e.g. from created)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "ILLEGAL_TRANSITION"
+                message_safe_for_user: "Illegal state transition from 'created' to 'paused'"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+  /api/v1/sessions/{id}/resume:
+    post:
+      summary: Resume a paused session back to ACTIVE
+      description: Idempotent if session is already active. Valid from paused state.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      responses:
+        '200':
+          description: Session resumed to active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "active"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:09:00.000Z"
+                lastActiveAt: "2026-11-23T18:09:00.000Z"
+                context: {}
+        '409':
+          description: Illegal state transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "ILLEGAL_TRANSITION"
+                message_safe_for_user: "Illegal state transition from 'failed' to 'active'"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+  /api/v1/sessions/{id}/stop:
+    post:
+      summary: Stop a session and transition through STOPPING to COMPLETED
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      responses:
+        '200':
+          description: Session completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "completed"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:10:00.000Z"
+                lastActiveAt: "2026-11-23T18:10:00.000Z"
+                context: {}
+
+  /api/v1/sessions/{id}/fail:
+    post:
+      summary: Fail a session due to unrecoverable errors
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  example: "Audio hardware input malfunction"
+      responses:
+        '200':
+          description: Session transitioned to failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                id: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                userId: "student-dev-42"
+                status: "failed"
+                createdAt: "2026-11-23T18:05:00.000Z"
+                updatedAt: "2026-11-23T18:11:00.000Z"
+                lastActiveAt: "2026-11-23T18:11:00.000Z"
+                context: {}
+
+  /api/v1/sessions/{id}/events:
+    get:
+      summary: Real-time Server-Sent Events (SSE) event stream
+      description: >
+        Opens a live SSE stream for the session. Replays missed events when reconnecting
+        with Last-Event-ID header or ?since= query parameter, with zero duplicate events
+        and zero gaps.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The last event sequence ID received by the client
+          schema:
+            type: integer
+          example: 4
+        - name: since
+          in: query
+          required: false
+          description: Query parameter alternative for reconnect replay
+          schema:
+            type: integer
+          example: 4
+      responses:
+        '200':
+          description: Live Server-Sent Events stream
+          headers:
+            Content-Type:
+              schema:
+                type: string
+                example: "text/event-stream"
+            Cache-Control:
+              schema:
+                type: string
+                example: "no-cache"
+            Connection:
+              schema:
+                type: string
+                example: "keep-alive"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 1
+                event: session.created
+                data: {"id":"d3b07384-d113-4638-b02f-b4df7b4c6e91","sessionId":"d3b07384-d113-4638-b02f-b4df7b4c6e91","type":"session.created","sequence":1,"timestamp":"2026-11-23T18:05:00.000Z","payload":{"status":"created"}}
+
+                id: 2
+                event: session.active
+                data: {"id":"d3b07384-d113-4638-b02f-b4df7b4c6e91","sessionId":"d3b07384-d113-4638-b02f-b4df7b4c6e91","type":"session.active","sequence":2,"timestamp":"2026-11-23T18:06:00.000Z","payload":{"status":"active"}}
+
+  /api/v1/sessions/{id}/interact:
+    post:
+      summary: Process a co-pilot multimodal interaction turn
+      description: >
+        Executes an end-to-end co-pilot turn: accepts audio or screen context, triggers
+        mock transcription, executes intent reasoning, executes safe workflow tools (e.g. calculator,
+        file search), and updates session state and event logs.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InteractionRequest'
+            example:
+              turnId: "turn-101"
+              audio:
+                chunkBase64: "UklGRi0AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+                format: "wav"
+              screenContext:
+                visibleText: "Please calculate 42 * 100"
+              userApprovalGranted: true
+      responses:
+        '200':
+          description: Turn processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InteractionResponse'
+              example:
+                turnId: "turn-101"
+                sessionId: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+                audioReceived: true
+                transcription: "Mock transcribed text: calculate 42 * 100"
+                intent:
+                  name: "calculation"
+                  confidence: 0.99
+                  tool: "calculator"
+                  requiresApproval: false
+                toolExecution:
+                  toolName: "calculator"
+                  success: true
+                  result: 4200
+                responseAudio:
+                  format: "wav"
+                  chunkBase64: "UklGRi0AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+                updatedContext:
+                  lastResult: 4200
+        '400':
+          description: Invalid request payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "VALIDATION_ERROR"
+                message_safe_for_user: "Invalid request payload format or parameters"
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+        '403':
+          description: Sensitive tool requested without required user approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "SENSITIVE_TOOL_NOT_APPROVED"
+                message_safe_for_user: "Tool 'modify_file' requires explicit user approval before execution."
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted:
+                  tool: "modify_file"
+        '409':
+          description: Session not in active state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                code: "ILLEGAL_TRANSITION"
+                message_safe_for_user: "Cannot interact with session in status 'paused'. Session must be 'active'."
+                retryable: false
+                correlation_id: "550e8400-e29b-41d4-a716-446655440000"
+                details_redacted: {}
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  schemas:
+    SessionStatus:
+      type: string
+      enum:
+        - created
+        - active
+        - paused
+        - stopping
+        - completed
+        - failed
+        - expired
+      example: "active"
+
+    Session:
+      type: object
+      required:
+        - id
+        - userId
+        - status
+        - createdAt
+        - updatedAt
+        - lastActiveAt
+        - context
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+        userId:
+          type: string
+          example: "student-dev-42"
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-11-23T18:05:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-11-23T18:06:00.000Z"
+        lastActiveAt:
+          type: string
+          format: date-time
+          example: "2026-11-23T18:06:00.000Z"
+        context:
+          type: object
+          additionalProperties: true
+          example:
+            activeWindow: "VS Code"
+
+    CreateSessionRequest:
+      type: object
+      required:
+        - userId
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          example: "student-dev-42"
+        context:
+          type: object
+          additionalProperties: true
+          example:
+            activeWindow: "VS Code"
+
+    UpdateContextRequest:
+      type: object
+      required:
+        - context
+      properties:
+        context:
+          type: object
+          additionalProperties: true
+          example:
+            activeWindow: "Chrome"
+
+    PaginatedSessions:
+      type: object
+      required:
+        - sessions
+        - pagination
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        pagination:
+          type: object
+          required:
+            - total
+            - page
+            - limit
+            - totalPages
+          properties:
+            total:
+              type: integer
+              example: 42
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 10
+            totalPages:
+              type: integer
+              example: 5
+
+    InteractionRequest:
+      type: object
+      properties:
+        turnId:
+          type: string
+          example: "turn-001"
+        audio:
+          type: object
+          properties:
+            chunkBase64:
+              type: string
+              example: "UklGRi0AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+            format:
+              type: string
+              example: "wav"
+        screenContext:
+          type: object
+          properties:
+            visibleText:
+              type: string
+              example: "40 * 12"
+        userApprovalGranted:
+          type: boolean
+          example: true
+
+    InteractionResponse:
+      type: object
+      required:
+        - turnId
+        - sessionId
+        - audioReceived
+        - transcription
+        - intent
+        - toolExecution
+        - responseAudio
+        - updatedContext
+      properties:
+        turnId:
+          type: string
+          example: "turn-001"
+        sessionId:
+          type: string
+          format: uuid
+          example: "d3b07384-d113-4638-b02f-b4df7b4c6e91"
+        audioReceived:
+          type: boolean
+          example: true
+        transcription:
+          type: string
+          example: "Mock transcribed text: calculate 40 * 12"
+        intent:
+          type: object
+          properties:
+            name:
+              type: string
+              example: "calculation"
+            confidence:
+              type: number
+              example: 0.99
+            tool:
+              type: string
+              example: "calculator"
+            requiresApproval:
+              type: boolean
+              example: false
+        toolExecution:
+          type: object
+          properties:
+            toolName:
+              type: string
+              example: "calculator"
+            success:
+              type: boolean
+              example: true
+            result:
+              example: 480
+        responseAudio:
+          type: object
+          properties:
+            format:
+              type: string
+              example: "wav"
+            chunkBase64:
+              type: string
+              example: "UklGRi0AAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+        updatedContext:
+          type: object
+          additionalProperties: true
+          example:
+            lastResult: 480
+
+    ErrorEnvelope:
+      type: object
+      required:
+        - code
+        - message_safe_for_user
+        - retryable
+        - correlation_id
+        - details_redacted
+      properties:
+        code:
+          type: string
+          example: "VALIDATION_ERROR"
+        message_safe_for_user:
+          type: string
+          example: "Invalid request payload format or parameters"
+        retryable:
+          type: boolean
+          example: false
+        correlation_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        details_redacted:
+          type: object
+          additionalProperties: true
+          example:
+            field: "userId"
+            reason: "Must be a non-empty string"
