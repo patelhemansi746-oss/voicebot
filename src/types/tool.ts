@@ -19,6 +19,7 @@ export interface ToolParameterSchema {
   type: 'object';
   properties: Record<string, ToolParameterProperty>;
   required?: string[];
+  additionalProperties?: boolean;
 }
 
 export interface ToolSpec {
@@ -28,6 +29,8 @@ export interface ToolSpec {
   parameters: ToolParameterSchema;
   riskLevel: RiskLevel;
   requiredPermission?: string;
+  requiredScopes?: string[];
+  isIdempotent?: boolean;
   timeoutMs?: number;
   failureBehavior: 'RETRY' | 'ABORT' | 'FALLBACK';
 }
@@ -46,6 +49,8 @@ export interface ToolExecutionRequest {
   riskLevel: RiskLevel;
   approvalToken?: string;
   timeoutMs?: number;
+  grantedScopes?: string[];
+  signal?: AbortSignal;
 }
 
 export interface ToolExecutionResult<T = unknown> {
@@ -69,6 +74,8 @@ export interface ToolExecutionResult<T = unknown> {
 export interface MockToolBehavior {
   /** Simulated latency in milliseconds (supports min/max range) */
   simulatedLatencyMs?: number | { min: number; max: number };
+  /** Alias for simulatedLatencyMs */
+  delayMs?: number;
   /** Probability of simulated failure (0.0 - 1.0) */
   failureRate?: number;
   /** Explicit count of consecutive failures before succeeding */

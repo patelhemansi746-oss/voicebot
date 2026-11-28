@@ -1,26 +1,55 @@
 # AI Voice Co-Pilot — Agentic Workflow Engine
 
-> **Agentic Workflow Architecture Deliverable**  
-> State Machine Orchestration, Workflow Schemas (`WorkflowPlan`, `ToolSpec`, `WorkflowResult`), Safety Gates & Mock Tool Execution System.
+> **Agentic Workflow Architecture Deliverable (Weeks 1–4: Complete Release Hardening)**  
+> Checkpoint & Resume, Failed-Step Recovery, Idempotency Keys, Step-Level Audit Trail with SHA-256 Hash Chaining, Progress Events, Reasoning Proposals, Backend Approval State, Failure-Injection Tests, Deterministic Replay Fixtures, Policy Matrix Enforcement, Workflow Runbook & Safe Tool Guide.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
-[![Vitest](https://img.shields.io/badge/Tests-53%20passed-brightgreen.svg)](https://vitest.dev/)
-[![Coverage](https://img.shields.io/badge/Coverage-95.97%25-success.svg)](https://github.com/)
+[![Vitest](https://img.shields.io/badge/Tests-134%20passed-brightgreen.svg)](https://vitest.dev/)
+[![Coverage](https://img.shields.io/badge/Coverage-90.38%25-success.svg)](https://github.com/)
 [![Target Branch](https://img.shields.io/badge/Branch-team%2Fsde--8--voicebot-orange.svg)](https://github.com/)
 
 ---
 
 ## 📖 Overview
 
-The **Agentic Workflow Engine** orchestrates multi-step contextual reasoning and controlled tool invocations for the AI Voice Co-Pilot. Aligned with the real technical specifications, the architecture delivers:
+The **Agentic Workflow Engine** orchestrates multi-step contextual reasoning, validation, observable execution, and safe tool invocations for the Academia AI Voice Co-Pilot. Week 4 hardens the engine for the Day 30 release gate, proving that unsafe actions never execute through extensive failure injections, deterministic past-run replays, formal policy matrix enforcement, operational runbooks, and developer guides.
 
-- **Strict Core Schemas**: `WorkflowPlan` (declarative step & transition graph), `ToolSpec` (tool metadata, parameter validation, risk levels), and `WorkflowResult` (execution outcome and outputs).
-- **Two Harmless Standard Tools**: `calculator` (safe arithmetic expression evaluation) and `summarize_text` (concise text summarization) with full extensibility for custom registered `ToolSpec` implementations.
-- **Finite State Machine (`StateMachine`)**: Deterministic transition table, guard predicates, state snapshot history, and lifecycle hooks (`onEnter`, `onExit`, `beforeTransition`, `afterTransition`).
-- **Safety & Human-in-the-Loop Gate (`SafetyGate`)**: Enforces risk boundaries across Level A (Informational), Level B (Low-Risk), Level C (Sensitive), and Level D (High-Risk/Destructive).
-- **Mock Tool Executor (`MockToolExecutor`)**: Pluggable mock simulation with configurable latency, probabilistic failure rates, `failNTimes` consecutive failure counts, and audit logs.
-- **Fault Tolerance Engine (`ErrorRecoveryEngine`)**: Exponential backoff retries with jitter, fallback step routing, and Saga pattern rollback compensations.
-- **Workflow Scheduler (`WorkflowScheduler`)**: Job queue management, concurrency limits, step timeouts, and pause/resume/abort controls.
+---
+
+## 🚀 Key Capabilities Implemented across Milestones (Weeks 1–4):
+
+### Week 4: Release Hardening & Policy Enforcement
+1. **Failure-Injection Test Suite (`tests/failure-injection.test.ts`)**:
+   - Injects direct dependency cycles ($A \to B \to A$) and self-loops ($A \to A$); verifies 0 tool executions.
+   - Injects command injections (`; rm -rf /`, `&& rm -rf`) and XSS tags (`<script>`); verifies immediate blocking.
+   - Injects out-of-scope parameters not in schema; verifies schema validation failure before tool handler dispatch.
+   - Injects forbidden dangerous tools (`bash`, `exec`, `powershell`, `send_email`, `raw_socket`); unconditionally blocks them.
+   - Injects duplicate runs & duplicate approvals; verifies idempotency locks guarantee exactly 1 execution.
+   - Injects execution timeouts; verifies `TOOL_TIMEOUT` aborts cleanly.
+   - Injects human approval rejections & expired TTLs; verifies sensitive actions execute **ZERO times**.
+
+2. **Deterministic Replay Engine & Fixtures (`src/replay/`, `fixtures/replays/`)**:
+   - Reproduces recorded past workflow executions deterministically without live side effects or non-deterministic variance.
+   - Pre-recorded fixtures: `successful_academic_grading.json`, `rejected_sensitive_analysis.json`, and `transient_failure_recovery.json`.
+   - Live recording roundtrip verification with 100% output matching.
+
+3. **Formally Enforced Policy Matrix (`POLICY_MATRIX.md`, `src/policy/PolicyMatrix.ts`)**:
+   - Formal lookup table defining `Tool × Risk Level × Approval Required × Scopes × Timeout × Retries`.
+   - Every single row tested and enforced by `tests/policy-matrix.test.ts`.
+
+4. **Workflow Runbook (`RUNBOOK.md`)**:
+   - Runtime architecture, clean-clone setup, health checks, troubleshooting guide, error catalog, and recovery procedures.
+
+5. **Developer Guide for Adding a Safe Tool (`ADDING_A_TOOL.md`)**:
+   - End-to-end guide detailing security invariants, JSON schema parameter definitions, risk tier classification, policy matrix registration, mock executor handlers, and pre-merge checklist.
+
+### Weeks 1–3 Foundations:
+- **Checkpoint & Resume with Failed-Step Recovery (`CheckpointManager`)**: Completed steps are NEVER re-executed on recovery.
+- **Idempotency Keys (`IdempotencyManager`)**: SHA-256 parameter hashing prevents duplicate tool execution.
+- **Step-Level Cryptographic Audit Trail (`AuditTrail`)**: Immutable SHA-256 hash chaining with tamper verification (`verifyIntegrity()`).
+- **Progress Events**: Monotonic 0%–100% progress events for real-time UI streaming.
+- **Reasoning Proposal Integration (`ProposalManager`)**: Translates LLM proposals into validated execution contexts.
+- **Deterministic 14-State FSM (`StateMachine`, `TransitionTable`)**: Manages lifecycle from `IDLE` through `COMPLETED` / `FAILED`.
 
 ---
 
@@ -33,194 +62,81 @@ npm install
 
 ### 2. Run Tests & Coverage
 ```bash
-# Run unit and integration tests (53 tests)
+# Run all 14 test suites (134 tests passing 100%)
 npm test
 
-# Run test coverage suite (>80% required)
+# Run test coverage check (>90% achieved across all modules)
 npm run test:coverage
-```
 
-### 3. Run Live Demos
-```bash
-# 1. Interactive Terminal Demo
-npm run demo
-
-# 2. Interactive Web Visualizer Dashboard (http://localhost:3000)
-npm run demo:ui
-```
-
-### 4. Build TypeScript Distribution Bundle
-```bash
+# Build TypeScript to dist/
 npm run build
 ```
 
----
+### 3. Run Demonstrations
+```bash
+# 1. Week 4 Release Hardening Demo: Failure Injections, Replays & Policy Matrix
+npm run demo:week4
 
-## 🏗️ Core Architecture
+# 2. Week 3 Demo: Checkpoint & Resume, Idempotency, Audit Trail & Backend Approvals
+npm run demo:week3
 
-```mermaid
-flowchart TD
-    UserQuery([User Voice / Environment Context]) --> Orchestrator[Workflow Orchestrator]
+# 3. Week 2 Policy Demo: Validation, Approved vs Rejected Plan, Safe Executor
+npm run demo:week2
 
-    subgraph StateMachine [State Machine Lifecycle]
-        IDLE --> INITIALIZING
-        INITIALIZING --> OBSERVING
-        OBSERVING --> REASONING
-        REASONING --> PLANNING
-        PLANNING --> RiskGate{Risk Check}
-        
-        RiskGate -->|Level C/D Sensitive| AWAITING_APPROVAL[AWAITING_APPROVAL]
-        AWAITING_APPROVAL -->|User Approves| EXECUTING_TOOL[EXECUTING_TOOL]
-        AWAITING_APPROVAL -->|User Rejects| RECOVERING[RECOVERING]
-        RiskGate -->|Level A/B Safe| EXECUTING_TOOL
-        
-        EXECUTING_TOOL -->|Tool Success| VERIFYING[VERIFYING]
-        EXECUTING_TOOL -->|Tool Failure| RECOVERING
-        
-        RECOVERING -->|Retry / Fallback| EXECUTING_TOOL
-        RECOVERING -->|Exhausted| FAILED[FAILED]
-        
-        VERIFYING --> RESPONDING[RESPONDING]
-        RESPONDING --> COMPLETED[COMPLETED]
-    end
+# 4. Week 1 State Machine & Saga Rollback Demo
+npm run demo
 
-    subgraph ExecutionLayer [Tool & Safety Execution]
-        SafetyGate[Safety Gate Policy]
-        ToolRegistry[Tool Schema Validator]
-        MockExecutor[Mock Tool Executor]
-        RecoveryEngine[Exponential Backoff & Saga Rollback]
-    end
-
-    Orchestrator --> StateMachine
-    Orchestrator --> SafetyGate
-    Orchestrator --> ToolRegistry
-    Orchestrator --> MockExecutor
-    Orchestrator --> RecoveryEngine
+# 5. Interactive Web Visualizer Dashboard (HTTP + SSE)
+npm run demo:ui
 ```
 
 ---
 
-## 🛡️ Risk Classification & Human-in-the-Loop Safety
+## 📁 Repository Structure
 
-All agent actions are classified into four risk categories:
-
-| Level | Classification | Examples | Safety Behavior |
-|:---:|:---|:---|:---|
-| **A** | **Informational** | Arithmetic calculation, text summarization, query answering | Auto-approved |
-| **B** | **Low-Risk** | Read-only resource retrieval, cached data lookups | Auto-approved by policy |
-| **C** | **Sensitive** | Configuration updates, draft communications | **User confirmation required** |
-| **D** | **High-Risk / Destructive** | Permanent resource deletions, system-level alterations | **Explicit double-confirmation required** (cannot be bypassed) |
-
----
-
-## 🧰 Built-in Standard Tools
-
-Per specification, the engine provides **two standard harmless tools** out of the box, with support for registering any custom `ToolSpec`:
-
-| Tool Name | Risk Level | Purpose | Input Parameters |
-|:---|:---:|:---|:---|
-| `calculator` | Level A (Informational) | Safe arithmetic expression evaluation | `{ expression: string }` |
-| `summarize_text` | Level A (Informational) | Text summarization and structured bullet points | `{ text: string, maxPoints?: number, focus?: string }` |
-
-Additional tools can be registered at runtime:
-```typescript
-executor.registerTool({
-  name: 'custom_search',
-  description: 'Custom search utility',
-  purpose: 'External search integration',
-  parameters: { type: 'object', properties: { query: { type: 'string', description: 'query' } } },
-  riskLevel: RiskLevel.B_LOW_RISK,
-  failureBehavior: 'RETRY',
-});
-```
-
----
-
-## 🛠️ Mock Tool Executor Configuration
-
-The `MockToolExecutor` allows fine-grained simulation of real-world tool execution conditions:
-
-```typescript
-import { MockToolExecutor, RiskLevel } from 'voicebot-agentic-workflow';
-
-const executor = new MockToolExecutor();
-
-// 1. Simulate 2 consecutive failures before succeeding (tests retries)
-executor.configureMock('calculator', {
-  failNTimes: 2,
-  failureErrorCode: 'TRANSIENT_COMPUTE_BUSY',
-});
-
-// 2. Simulate latency
-executor.configureMock('summarize_text', {
-  simulatedLatencyMs: { min: 20, max: 80 },
-});
-
-// 3. Custom dynamic handler
-executor.configureMock('calculator', {
-  mockHandler: (params) => ({ expression: params.expression, result: 42 }),
-});
-```
-
----
-
-## 🔄 Programmatic Workflow Composition
-
-Workflows are constructed using the fluent `WorkflowBuilder` producing a type-safe `WorkflowPlan`:
-
-```typescript
-import { WorkflowBuilder, RiskLevel, type WorkflowPlan } from 'voicebot-agentic-workflow';
-
-const workflowPlan: WorkflowPlan = new WorkflowBuilder('wf_custom', 'Custom Computation & Summary')
-  .addObservationStep('obs_1', 'Capture Context')
-  .addReasoningStep('rsn_1', 'Analyze Inputs')
-  .addToolStep('calc_1', 'Compute Score', 'calculator', { expression: '150 * 1.2' }, {
-    riskLevel: RiskLevel.A_INFORMATIONAL,
-    outputVariable: 'computedScore',
-    retryPolicy: { maxAttempts: 3, backoffMs: 100, backoffMultiplier: 2 },
-  })
-  .addToolStep('sum_1', 'Summarize Findings', 'summarize_text', { text: 'Computation completed' })
-  .addResponseStep('resp_1', 'Deliver Voice Response')
-  .addSequentialTransitions()
-  .build();
-```
-
----
-
-## 🧪 Test Suite & Coverage Metrics
-
-Run `npm run test:coverage` to verify strict adherence to the >80% coverage requirement:
-
-- **Statements:** 95.97%
-- **Lines:** 95.97%
-- **Functions:** 93.65%
-- **Branches:** 84.22%
-- **Total Test Cases:** 53 passing tests across 6 test suites
-
----
-
-## 📂 Project Structure
-
-```
-voicebot/
+```text
+├── fixtures/replays/           # Deterministic Replay Fixtures (JSON)
+│   ├── successful_academic_grading.json
+│   ├── rejected_sensitive_analysis.json
+│   └── transient_failure_recovery.json
 ├── src/
-│   ├── types/               # TypeScript schemas (WorkflowPlan, ToolSpec, WorkflowResult)
-│   ├── state-machine/       # StateMachine & TransitionTable
-│   ├── safety/              # SafetyGate (Risk Levels A-D & approval evaluation)
-│   ├── tools/               # ToolRegistry, MockToolExecutor & built-in harmless tools
-│   ├── recovery/            # ErrorRecoveryEngine (Exponential backoff & Saga rollback)
-│   ├── scheduler/           # WorkflowScheduler & WorkflowOrchestrator
-│   ├── workflows/           # WorkflowBuilder & predefined workflows
-│   ├── demo/
-│   │   ├── cli-demo.ts      # Colored terminal demo runner (npm run demo)
-│   │   ├── server.ts        # Web dashboard HTTP & SSE server (npm run demo:ui)
-│   │   └── public/          # Web dashboard visualizer UI
-│   └── index.ts             # Library entrypoint
-├── tests/                   # Comprehensive Vitest test suite (53 tests)
-├── package.json
-├── tsconfig.json
-├── vitest.config.ts
-├── PULL_REQUEST.md          # PR documentation
-├── ARCHITECTURE.md          # Technical architecture specification
-└── API.md                   # API contract definitions
+│   ├── audit/                  # Step-level Audit Trail with SHA-256 Hash Chaining
+│   ├── checkpoint/             # Checkpoint Persistence & Resume Engine
+│   ├── policy/                 # Policy Matrix Enforcement & Validation
+│   │   ├── PolicyMatrix.ts
+│   │   └── index.ts
+│   ├── reasoning/              # Reasoning Proposal Ingestion & Evaluation
+│   ├── recovery/               # Error Recovery & Saga Rollback Compensations
+│   ├── replay/                 # Deterministic Replay Engine
+│   │   ├── ReplayEngine.ts
+│   │   └── index.ts
+│   ├── safety/                 # Approval Gate, Idempotency & Permission Policies
+│   ├── scheduler/              # SafeExecutor & WorkflowOrchestrator
+│   ├── state-machine/          # Deterministic 14-State FSM
+│   ├── tools/                  # Allow-listed Harmless Mock Tool Registry
+│   ├── types/                  # Single-contract Schemas (ToolSpec, Policy, Replay, etc.)
+│   ├── validation/             # PlanValidator (3-Color DFS Cycle Detection)
+│   └── demo/                   # CLI, Web Visualizer & Live Demonstration Scripts
+├── tests/                      # 14 Test Suites (134 Tests, 100% Passing)
+│   ├── failure-injection.test.ts # Week 4 Failure Injections
+│   ├── replay.test.ts          # Week 4 Deterministic Replays
+│   ├── policy-matrix.test.ts   # Week 4 Policy Matrix Enforcement
+│   ├── audit-progress.test.ts
+│   ├── checkpoint-resume.test.ts
+│   ├── reasoning-approvals.test.ts
+│   └── ...
+├── POLICY_MATRIX.md            # Formal Policy Matrix Specification
+├── RUNBOOK.md                  # Workflow Engine Operations Runbook
+├── ADDING_A_TOOL.md            # Developer Guide for Adding Safe Tools
+└── projects/sde-8-voicebot/    # Monorepo Mirror for Course Grading Path
 ```
+
+---
+
+## 🔒 Security & Policy Invariants
+
+- **Harmless Tools Only**: Default mock mode. Real shell/OS execution strictly disabled.
+- **No Unrestricted Computer Control**: `exec`, `bash`, `shell`, `terminal`, `powershell`, `mouse`, `keyboard` forbidden.
+- **No External Sending**: `send_email`, `smtp`, `http_post_external` forbidden.
+- **Zero Secrets / PII**: No `.env`, API keys, recordings, or user identifiers in repository history.
+- **Never Push Directly to Main**: Work committed on feature branch off `team/sde-8-voicebot` and submitted via PR targeting `team/sde-8-voicebot`.

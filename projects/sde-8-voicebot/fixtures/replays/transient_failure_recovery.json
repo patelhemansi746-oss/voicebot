@@ -1,0 +1,70 @@
+{
+  "fixtureVersion": "1.0.0",
+  "fixtureId": "fix_transient_failure_003",
+  "recordedAt": 1795000200000,
+  "environment": {
+    "nodeVersion": "v22.10.0",
+    "engineVersion": "1.0.0",
+    "mockMode": true
+  },
+  "workflowPlan": {
+    "id": "wf_retry_recovery",
+    "name": "Statistical Calculation with Retry",
+    "version": "1.0.0",
+    "description": "Calculates variance with transient retry",
+    "initialStepId": "step_var",
+    "steps": [
+      {
+        "id": "step_var",
+        "name": "Compute Variance",
+        "type": "TOOL_EXECUTION",
+        "toolName": "calculator",
+        "toolParameters": {
+          "expression": "25 * 4"
+        },
+        "riskLevel": "A_INFORMATIONAL",
+        "description": "Variance computation",
+        "isIdempotent": true,
+        "retryPolicy": {
+          "maxAttempts": 3,
+          "backoffMs": 10,
+          "backoffMultiplier": 1
+        }
+      }
+    ],
+    "transitions": []
+  },
+  "initialContext": {
+    "workflowId": "wf_retry_recovery",
+    "intent": "compute_variance",
+    "variables": {},
+    "rawVoiceInput": "Compute the sample variance"
+  },
+  "expectedResult": {
+    "finalState": "COMPLETED",
+    "success": true,
+    "executedSteps": ["step_var"],
+    "outputs": {
+      "step_var": {
+        "expression": "25 * 4",
+        "result": 100
+      }
+    }
+  },
+  "recordedSteps": [
+    {
+      "stepId": "step_var",
+      "stepName": "Compute Variance",
+      "toolName": "calculator",
+      "parameters": {
+        "expression": "25 * 4"
+      },
+      "output": {
+        "expression": "25 * 4",
+        "result": 100
+      },
+      "durationMs": 20
+    }
+  ],
+  "auditRecordsSnapshot": []
+}
