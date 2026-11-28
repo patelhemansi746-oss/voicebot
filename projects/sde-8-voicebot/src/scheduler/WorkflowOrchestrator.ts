@@ -954,12 +954,15 @@ export class WorkflowOrchestrator extends EventEmitter {
         { stepId: step.id, stepName: step.name }
       );
 
+      // Setup pending approval resolver BEFORE emitting event so synchronous handlers can submit approval immediately
+      const approvalPromise = new Promise<boolean>((resolve, reject) => {
+        this.pendingApprovalResolvers.set(step.id, { resolve, reject });
+      });
+
       this.emit('approvalRequested', approvalReq);
 
       // Wait for approval response
-      const approved = await new Promise<boolean>((resolve, reject) => {
-        this.pendingApprovalResolvers.set(step.id, { resolve, reject });
-      });
+      const approved = await approvalPromise;
 
       context.approvals[step.id] = approved;
 

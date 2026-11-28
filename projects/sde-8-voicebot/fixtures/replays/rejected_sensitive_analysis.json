@@ -1,0 +1,56 @@
+{
+  "fixtureVersion": "1.0.0",
+  "fixtureId": "fix_rejected_analysis_002",
+  "recordedAt": 1795000100000,
+  "environment": {
+    "nodeVersion": "v22.10.0",
+    "engineVersion": "1.0.0",
+    "mockMode": true
+  },
+  "workflowPlan": {
+    "id": "wf_rejected_eval",
+    "name": "Sensitive Faculty Evaluation Summary",
+    "version": "1.0.0",
+    "description": "Summarizes confidential evaluations; requires human approval",
+    "initialStepId": "step_eval_summary",
+    "steps": [
+      {
+        "id": "step_eval_summary",
+        "name": "Summarize Confidential Reviews",
+        "type": "TOOL_EXECUTION",
+        "toolName": "summarize_text",
+        "toolParameters": {
+          "text": "Confidential peer evaluations regarding department chair candidate."
+        },
+        "riskLevel": "C_SENSITIVE",
+        "description": "Summarize confidential feedback"
+      }
+    ],
+    "transitions": []
+  },
+  "initialContext": {
+    "workflowId": "wf_rejected_eval",
+    "intent": "summarize_evaluations",
+    "variables": {},
+    "rawVoiceInput": "Summarize the chair candidate reviews"
+  },
+  "expectedResult": {
+    "finalState": "FAILED",
+    "success": false,
+    "executedSteps": [],
+    "outputs": {}
+  },
+  "recordedSteps": [
+    {
+      "stepId": "step_eval_summary",
+      "stepName": "Summarize Confidential Reviews",
+      "toolName": "summarize_text",
+      "parameters": {
+        "text": "Confidential peer evaluations regarding department chair candidate."
+      },
+      "approvalGranted": false,
+      "durationMs": 8
+    }
+  ],
+  "auditRecordsSnapshot": []
+}

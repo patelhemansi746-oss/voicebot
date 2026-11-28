@@ -260,12 +260,13 @@ export class MockToolExecutor implements IToolExecutor {
 
     return this.executeWithTimeout(async () => {
       // 8. Simulate Latency
-      if (mockConfig.simulatedLatencyMs) {
+      const latencyConfig = mockConfig.simulatedLatencyMs ?? mockConfig.delayMs;
+      if (latencyConfig) {
         let delay = 0;
-        if (typeof mockConfig.simulatedLatencyMs === 'number') {
-          delay = mockConfig.simulatedLatencyMs;
+        if (typeof latencyConfig === 'number') {
+          delay = latencyConfig;
         } else {
-          const { min, max } = mockConfig.simulatedLatencyMs;
+          const { min, max } = latencyConfig;
           delay = Math.floor(Math.random() * (max - min + 1)) + min;
         }
         if (delay > 0) {

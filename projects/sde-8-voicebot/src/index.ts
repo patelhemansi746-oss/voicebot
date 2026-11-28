@@ -14,3 +14,5 @@ export * from './validation/index.js';
 export * from './checkpoint/index.js';
 export * from './audit/index.js';
 export * from './reasoning/index.js';
+export * from './policy/index.js';
+export * from './replay/index.js';

@@ -241,3 +241,55 @@ const result = await orchestrator.executeWorkflow(workflowPlan, context, {
   validatePlan: true,
 });
 ```
+
+---
+
+### 2.7 `PolicyMatrix` (Week 4 Milestone D25–27)
+Enforces formal Tool × Risk Level × Approval Required policy table and parameter injection defense.
+
+```typescript
+import { PolicyMatrix, RiskLevel } from 'voicebot-agentic-workflow';
+
+const policy = new PolicyMatrix();
+
+// Evaluate an action against the policy matrix
+const evalResult = policy.evaluate({
+  toolName: 'calculator',
+  riskLevel: RiskLevel.A_INFORMATIONAL,
+  parameters: { expression: '10 + 20' },
+  callerScopes: ['math:calculate', 'tools:read'],
+});
+
+console.log(evalResult.allowed); // true
+console.log(evalResult.approvalRequired); // false
+
+// Malicious injection attempt is immediately rejected
+const badResult = policy.evaluate({
+  toolName: 'calculator',
+  riskLevel: RiskLevel.A_INFORMATIONAL,
+  parameters: { expression: '10 + 20; rm -rf /' },
+});
+
+console.log(badResult.allowed); // false
+console.log(badResult.code); // 'MALICIOUS_PARAMETERS'
+```
+
+---
+
+### 2.8 `ReplayEngine` (Week 4 Milestone D25–27)
+Records, saves, loads, and deterministically replays workflow executions.
+
+```typescript
+import { ReplayEngine } from 'voicebot-agentic-workflow';
+
+const replayEngine = new ReplayEngine();
+
+// Load pre-recorded fixture
+const fixture = replayEngine.loadFixture('fixtures/replays/successful_academic_grading.json');
+
+// Deterministically replay and verify regression-free execution
+const verification = await replayEngine.replay(fixture);
+
+console.log(verification.matchesRecorded); // true
+console.log(verification.actualFinalState); // 'COMPLETED'
+```

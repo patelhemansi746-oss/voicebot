@@ -1,0 +1,66 @@
+{
+  "fixtureVersion": "1.0.0",
+  "fixtureId": "fix_successful_grading_001",
+  "recordedAt": 1795000000000,
+  "environment": {
+    "nodeVersion": "v22.10.0",
+    "engineVersion": "1.0.0",
+    "mockMode": true
+  },
+  "workflowPlan": {
+    "id": "wf_grade_calculation",
+    "name": "Academic Grade Calculation",
+    "version": "1.0.0",
+    "description": "Calculates weighted course score",
+    "initialStepId": "step_calc",
+    "steps": [
+      {
+        "id": "step_calc",
+        "name": "Compute Score",
+        "type": "TOOL_EXECUTION",
+        "toolName": "calculator",
+        "toolParameters": {
+          "expression": "(88 * 0.4) + (94 * 0.6)"
+        },
+        "riskLevel": "A_INFORMATIONAL",
+        "description": "Calculate weighted sum"
+      }
+    ],
+    "transitions": []
+  },
+  "initialContext": {
+    "workflowId": "wf_grade_calculation",
+    "intent": "compute_course_grade",
+    "variables": {
+      "studentId": "STU_2026_994"
+    },
+    "rawVoiceInput": "Compute the weighted grade for student 994"
+  },
+  "expectedResult": {
+    "finalState": "COMPLETED",
+    "success": true,
+    "executedSteps": ["step_calc"],
+    "outputs": {
+      "step_calc": {
+        "expression": "(88 * 0.4) + (94 * 0.6)",
+        "result": 91.6
+      }
+    }
+  },
+  "recordedSteps": [
+    {
+      "stepId": "step_calc",
+      "stepName": "Compute Score",
+      "toolName": "calculator",
+      "parameters": {
+        "expression": "(88 * 0.4) + (94 * 0.6)"
+      },
+      "output": {
+        "expression": "(88 * 0.4) + (94 * 0.6)",
+        "result": 91.6
+      },
+      "durationMs": 15
+    }
+  ],
+  "auditRecordsSnapshot": []
+}

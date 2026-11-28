@@ -231,6 +231,17 @@ export class ToolRegistry {
       }
     }
 
+    // Check unexpected out-of-scope parameters
+    const definedProps = Object.keys(schema.properties || {});
+    if (schema.additionalProperties === false || (definedProps.length > 0 && schema.additionalProperties !== true)) {
+      const allowedProperties = new Set(definedProps);
+      for (const paramKey of Object.keys(params)) {
+        if (!allowedProperties.has(paramKey)) {
+          errors.push(`Unexpected out-of-scope parameter '${paramKey}' not allowed by tool schema`);
+        }
+      }
+    }
+
     if (errors.length > 0) {
       throw new ToolParameterValidationError(toolName, errors);
     }
